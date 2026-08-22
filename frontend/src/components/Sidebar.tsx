@@ -3,7 +3,7 @@ import {
   FiMenu, 
   FiEdit3, 
   FiSearch, 
-  FiImage, 
+  FiGlobe, 
   FiGrid, 
   FiHexagon, 
   FiPlus, 
@@ -123,7 +123,7 @@ export default function Sidebar({
             onClick={() => onSelectAction('Scrape Website')}
             style={{ padding: isCollapsed ? '0' : '10px 14px', justifyContent: isCollapsed ? 'center' : 'flex-start', width: isCollapsed ? '44px' : '100%', height: isCollapsed ? '44px' : 'auto', margin: isCollapsed ? '0 auto 4px' : '0' }}
           >
-            <FiImage size={18} style={{ flexShrink: 0 }} />
+            <FiGlobe size={18} style={{ flexShrink: 0 }} />
             {!isCollapsed && <span className="nav-label">Scraper Studio</span>}
           </button>
 

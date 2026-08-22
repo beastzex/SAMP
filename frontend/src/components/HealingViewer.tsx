@@ -136,7 +136,7 @@ export default function HealingViewer({ jobId }: HealingViewerProps) {
         ) : activeTab === 'events' ? (
           events.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '64px', background: 'var(--glass-bg-hover)', border: '1px solid var(--glass-border)', borderRadius: '24px' }}>
-              <h2 style={{ fontSize: '28px', color: '#f59e0b' }}><FiCheckCircle /> Immune System Optimal</h2>
+              <h2 style={{ fontSize: '28px', color: '#f59e0b' }}>Immune System Optimal</h2>
               <p style={{ fontSize: '22px', opacity: 0.7 }}>No healing events recorded recently. All selectors are perfectly anchoring.</p>
             </div>
           ) : (

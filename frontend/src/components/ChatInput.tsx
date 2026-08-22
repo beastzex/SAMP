@@ -282,8 +282,29 @@ export default function ChatInput({ onSend, isLoading }: ChatInputProps) {
               </div>
             )}
             {inputValue.trim() && (
-              <button className="submit-btn" onClick={handleSubmit} disabled={isLoading} style={{ backgroundColor: 'var(--color-text-primary)', color: 'var(--color-bg-primary)', border: 'none', borderRadius: '50%', width: '56px', height: '56px', display: 'flex', justifyContent: 'center', alignItems: 'center', cursor: 'pointer' }}>
-                <FiArrowUp size={32} />
+              <button 
+                className="submit-btn" 
+                onClick={handleSubmit} 
+                disabled={isLoading} 
+                style={{ 
+                  backgroundColor: 'var(--color-text-primary, #ffffff)', 
+                  color: 'var(--color-surface-base, #000000)', 
+                  border: 'none', 
+                  borderRadius: '50%', 
+                  width: '48px', 
+                  height: '48px', 
+                  minWidth: '48px',
+                  display: 'flex', 
+                  justifyContent: 'center', 
+                  alignItems: 'center', 
+                  cursor: 'pointer',
+                  transition: 'transform 0.15s ease, opacity 0.15s ease',
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.25)'
+                }}
+                onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.05)'}
+                onMouseLeave={e => e.currentTarget.style.transform = 'scale(1.0)'}
+              >
+                <FiArrowUp size={22} style={{ strokeWidth: 2.5, color: 'var(--color-surface-base, #000000)' }} />
               </button>
             )}
           </div>

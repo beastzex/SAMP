@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
 import MainChatArea from './components/MainChatArea';
+import BackendStatusToast from './components/BackendStatusToast';
 import './bones/registry';
 
 function App() {
@@ -28,6 +29,7 @@ function App() {
         triggeredAction={activeAction}
         onActionHandled={() => setActiveAction(null)}
       />
+      <BackendStatusToast />
     </div>
   );
 }

@@ -200,3 +200,7 @@ taxonomy:
     synonyms:
     - Battery capacity, charging speed, wireless charging support, and battery life
       claims
+  available_storage_and_ram_config:
+    description: Auto-inferred taxonomy category for Available storage and RAM configurations
+    synonyms:
+    - Available storage and RAM configurations

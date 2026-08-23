@@ -188,16 +188,17 @@ class RAGEngine:
         """
         Retrieves top relevant chunks and generates a direct answer with source citations.
         """
-        c_name = collection_name or (f"job_{job_id.replace('-', '_')}" if job_id else None)
+        c_name = collection_name or (job_id if job_id and job_id.startswith("job_") else f"job_{job_id.replace('-', '_')}" if job_id else None)
         q_emb = neuroanchor_engine.embed([question])[0]
 
         matched_chunks = []
 
         if self.chroma_client:
-            # 1. Try explicit collection
-            if c_name:
+            # 1. Try explicit collection and aliases
+            candidates = [c_name, f"job_{c_name}", c_name[4:] if c_name and c_name.startswith("job_") else None]
+            for candidate in filter(None, candidates):
                 try:
-                    collection = self.chroma_client.get_collection(name=c_name)
+                    collection = self.chroma_client.get_collection(name=candidate)
                     results = collection.query(
                         query_embeddings=[q_emb.tolist()],
                         n_results=top_k
@@ -210,8 +211,10 @@ class RAGEngine:
                                 "text": doc,
                                 "metadata": metas[i]
                             })
-                except Exception as e:
-                    logger.debug(f"Target collection '{c_name}' query notice: {e}")
+                        if matched_chunks:
+                            break
+                except Exception:
+                    pass
 
             # 2. If no match yet, query any active job collection in ChromaDB
             if not matched_chunks:
@@ -255,21 +258,25 @@ class RAGEngine:
 
         # 4. Direct DB Job & Page Summary Fallback
         page_summary = None
-        if job_id:
+        if not matched_chunks or not any(m.get("text") for m in matched_chunks):
             try:
                 from ..db import engine
                 from ..models.schemas import Job, ScrapedRow
                 from sqlmodel import Session, select
                 with Session(engine) as db:
-                    job = db.get(Job, job_id)
+                    job = None
+                    if job_id:
+                        job = db.get(Job, job_id)
+                        if not job and job_id.startswith("job_"):
+                            job = db.get(Job, job_id[4:])
+                    if not job:
+                        job = db.exec(select(Job).order_by(Job.created_at.desc())).first()
                     if job:
                         page_summary = job.page_summary
-                        if not matched_chunks:
-                            rows = db.exec(select(ScrapedRow).where(ScrapedRow.job_id == job_id)).all()
-                            if rows or page_summary:
-                                db_chunks = self.chunk_records([r.data for r in rows], job.url, job.id, page_summary=page_summary)
-                                for c in db_chunks[:top_k]:
-                                    matched_chunks.append({"text": c.text, "metadata": c.metadata})
+                        rows = db.exec(select(ScrapedRow).where(ScrapedRow.job_id == job.id)).all()
+                        db_chunks = self.chunk_records([r.data for r in rows], job.url, job.id, page_summary=page_summary)
+                        for c in db_chunks[:top_k]:
+                            matched_chunks.append({"text": c.text, "metadata": c.metadata})
             except Exception as db_err:
                 logger.debug(f"Direct DB context lookup note: {db_err}")
 

@@ -1072,9 +1072,25 @@ function renderHealEvent(evt){
   panel.prepend(div);
 }
 
-function renderResults(rows){
+async function renderResults(rows, summary){
   const el = document.getElementById('resultsTable');
   document.getElementById('exportRow').style.display = 'flex';
+
+  // Render Page Summary if available
+  if (summary) {
+    renderPageSummary(summary);
+  } else if (currentJobId) {
+    try {
+      const jRes = await fetch(apiBase() + `/api/scrape/jobs/${currentJobId}`);
+      if (jRes.ok) {
+        const jData = await jRes.json();
+        if (jData.page_summary && Object.keys(jData.page_summary).length) {
+          renderPageSummary(jData.page_summary);
+        }
+      }
+    } catch(e){}
+  }
+
   if (!rows || !rows.length) { el.innerHTML = '<div class="empty">No rows returned.</div>'; return; }
   const cols = Object.keys(rows[0]).filter(c => c !== 'karma_score' && c !== 'karma_flags');
   let html = '<table><thead><tr>';

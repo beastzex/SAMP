@@ -178,3 +178,25 @@ taxonomy:
     description: Auto-inferred taxonomy category for The selling price of the laptop
     synonyms:
     - The selling price of the laptop
+  key_specifications_of_the_device:
+    description: Auto-inferred taxonomy category for Key specifications of the device
+      such as display, processor, RAM, storage, camera, battery
+    synonyms:
+    - Key specifications of the device such as display, processor, RAM, storage, camera,
+      battery
+  highlighted_key_features_and_ai_:
+    description: Auto-inferred taxonomy category for Highlighted key features and
+      AI capabilities mentioned on the page
+    synonyms:
+    - Highlighted key features and AI capabilities mentioned on the page
+  processor_model_core_count_gpu_a:
+    description: Auto-inferred taxonomy category for Processor model, core count,
+      GPU and any performance‑related notes
+    synonyms:
+    - Processor model, core count, GPU and any performance‑related notes
+  battery_capacity_charging_speed_:
+    description: Auto-inferred taxonomy category for Battery capacity, charging speed,
+      wireless charging support, and battery life claims
+    synonyms:
+    - Battery capacity, charging speed, wireless charging support, and battery life
+      claims

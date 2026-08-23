@@ -42,11 +42,16 @@ async def generate_plan(req: ScrapePlanRequest):
     if not compliance.allowed:
         raise HTTPException(status_code=400, detail=compliance.reason)
 
-    plan = await llm_client.generate_scrape_plan(req.url, req.fields)
+    fields = [f.strip() for f in req.fields if f and f.strip()]
+    if not fields:
+        fields = llm_client.auto_detect_fields_from_page(req.url)
+
+    plan = await llm_client.generate_scrape_plan(req.url, fields)
     return {
         "url": req.url,
         "compliance": compliance.model_dump(),
-        "plan": plan.model_dump()
+        "plan": plan.model_dump(),
+        "auto_detected": len(req.fields or []) == 0
     }
 
 
@@ -75,10 +80,13 @@ async def run_scrape(
 
     if not collector:
         collector_id = f"col_{uuid.uuid4().hex[:8]}"
-        field_descriptions = req.fields or ["product_name", "price", "stock_status"]
+        clean_fields = [f.strip() for f in (req.fields or []) if f and f.strip()]
+        if not clean_fields:
+            clean_fields = llm_client.auto_detect_fields_from_page(req.url)
+        field_descriptions = clean_fields
         plan = await llm_client.generate_scrape_plan(req.url, field_descriptions)
         
-        field_specs = [f.dict() for f in plan.fields]
+        field_specs = [f.model_dump() for f in plan.fields]
         selector_map = {}
         memory_prehealed = {}
 
@@ -361,6 +369,7 @@ async def get_job(job_id: str, db: Session = Depends(get_session)):
         "mode": job.mode,
         "row_count": len(rows_data),
         "avg_karma_score": job.avg_karma_score,
+        "page_summary": job.page_summary or {},
         "rows": rows_data,
         "error": job.error,
         "created_at": job.created_at,
@@ -484,10 +493,27 @@ async def _execute_scrape_job(job_id: str, collector_id: str, url: str, max_rows
             except Exception as mem_err:
                 logger.debug(f"Collective memory verification hook note: {mem_err}")
 
+            # Generate Executive Page Summary
+            page_summary = await llm_client.generate_executive_summary(url, "", evaluated_rows)
+
+            # Auto-Index into RAG ChromaDB Knowledge Base
+            try:
+                from ..rag.rag_engine import rag_engine
+                await rag_engine.index_job_data(
+                    job_id=job.id,
+                    rows=evaluated_rows,
+                    source_url=url,
+                    page_summary=page_summary
+                )
+                logger.info(f"✨ Auto-indexed {len(evaluated_rows)} rows + Executive Summary for job {job.id} into RAG Knowledge Base.")
+            except Exception as rag_err:
+                logger.warning(f"RAG auto-indexing notice: {rag_err}")
+
             # Update Job & Collector
             job.status = "completed"
             job.row_count = len(evaluated_rows)
             job.avg_karma_score = avg_karma
+            job.page_summary = page_summary
             job.execution_time_ms = int((time.time() - start_time) * 1000)
             job.completed_at = datetime.utcnow()
 
@@ -498,7 +524,7 @@ async def _execute_scrape_job(job_id: str, collector_id: str, url: str, max_rows
             db.commit()
 
             await ws_manager.send_progress(job_id, 100, f"Extraction complete: {len(evaluated_rows)} rows (Avg Karma: {avg_karma})")
-            await ws_manager.send_done(job_id, evaluated_rows, collector_id=collector.id)
+            await ws_manager.send_done(job_id, evaluated_rows, collector_id=collector.id, page_summary=page_summary)
             logger.info(f"Job {job_id} completed successfully with {len(evaluated_rows)} rows.")
 
         except Exception as e:

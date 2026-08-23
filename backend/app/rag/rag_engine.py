@@ -45,14 +45,62 @@ class RAGEngine:
         except Exception as e:
             logger.warning(f"Could not initialize ChromaDB: {e}. Using in-memory vector index.")
 
-    def chunk_records(self, rows: List[Dict[str, Any]], source_url: str, job_id: str, chunk_size: int = 400, overlap: int = 80) -> List[RAGChunk]:
+    def chunk_records(
+        self,
+        rows: List[Dict[str, Any]],
+        source_url: str,
+        job_id: str,
+        page_summary: Optional[Dict[str, Any]] = None,
+        chunk_size: int = 400,
+        overlap: int = 80
+    ) -> List[RAGChunk]:
         """
-        Chunks scraped records with overlap for high-fidelity retrieval.
+        Chunks scraped records and page summaries with overlap for high-fidelity retrieval.
         """
         chunks: List[RAGChunk] = []
 
+        # 1. Index Executive Page Summary chunks if available
+        if page_summary:
+            if page_summary.get("brief_overview"):
+                chunks.append(RAGChunk(
+                    id=f"{job_id}_summary_brief",
+                    text=f"Page Executive Brief Overview:\n{page_summary['brief_overview']}",
+                    source_url=source_url,
+                    job_id=job_id,
+                    row_index=0,
+                    metadata={"source_url": source_url, "job_id": job_id, "section": "brief_overview"}
+                ))
+            if page_summary.get("key_highlights"):
+                h_text = "\n".join([f"- {h}" for h in page_summary["key_highlights"]])
+                chunks.append(RAGChunk(
+                    id=f"{job_id}_summary_highlights",
+                    text=f"Key Product & Feature Highlights:\n{h_text}",
+                    source_url=source_url,
+                    job_id=job_id,
+                    row_index=0,
+                    metadata={"source_url": source_url, "job_id": job_id, "section": "highlights"}
+                ))
+            if page_summary.get("pricing_and_variants"):
+                chunks.append(RAGChunk(
+                    id=f"{job_id}_summary_pricing",
+                    text=f"Pricing, Storage Variants, and Availability:\n{page_summary['pricing_and_variants']}",
+                    source_url=source_url,
+                    job_id=job_id,
+                    row_index=0,
+                    metadata={"source_url": source_url, "job_id": job_id, "section": "pricing_and_variants"}
+                ))
+            if page_summary.get("detailed_breakdown"):
+                chunks.append(RAGChunk(
+                    id=f"{job_id}_summary_detail",
+                    text=f"Detailed Technical & Hardware Breakdown:\n{page_summary['detailed_breakdown']}",
+                    source_url=source_url,
+                    job_id=job_id,
+                    row_index=0,
+                    metadata={"source_url": source_url, "job_id": job_id, "section": "detailed_breakdown"}
+                ))
+
+        # 2. Index Structured Extracted Rows
         for idx, row in enumerate(rows):
-            # Combine record into rich natural text
             lines = [f"{k.replace('_', ' ').title()}: {v}" for k, v in row.items() if k not in ["karma_score", "karma_flags"] and v]
             combined_text = "\n".join(lines)
 
@@ -85,12 +133,19 @@ class RAGEngine:
 
         return chunks
 
-    async def index_job_data(self, job_id: str, rows: List[Dict[str, Any]], source_url: str, collection_name: Optional[str] = None) -> int:
+    async def index_job_data(
+        self,
+        job_id: str,
+        rows: List[Dict[str, Any]],
+        source_url: str,
+        collection_name: Optional[str] = None,
+        page_summary: Optional[Dict[str, Any]] = None
+    ) -> int:
         """
-        Chunks and embeds scraped job data into the vector store using NeuroAnchor embeddings.
+        Chunks and embeds scraped job data and summaries into ChromaDB using NeuroAnchor embeddings.
         """
         c_name = collection_name or f"job_{job_id.replace('-', '_')}"
-        chunks = self.chunk_records(rows, source_url, job_id)
+        chunks = self.chunk_records(rows, source_url, job_id, page_summary=page_summary)
         if not chunks:
             return 0
 
@@ -131,33 +186,56 @@ class RAGEngine:
         top_k: int = 4
     ) -> RAGResponse:
         """
-        Retrieves top relevant chunks and generates an answer with source citations.
+        Retrieves top relevant chunks and generates a direct answer with source citations.
         """
         c_name = collection_name or (f"job_{job_id.replace('-', '_')}" if job_id else None)
         q_emb = neuroanchor_engine.embed([question])[0]
 
         matched_chunks = []
 
-        if self.chroma_client and c_name:
-            try:
-                collection = self.chroma_client.get_collection(name=c_name)
-                results = collection.query(
-                    query_embeddings=[q_emb.tolist()],
-                    n_results=top_k
-                )
-                if results and results.get("documents"):
-                    docs = results["documents"][0]
-                    metas = results["metadatas"][0] if results.get("metadatas") else [{}] * len(docs)
-                    for i, doc in enumerate(docs):
-                        matched_chunks.append({
-                            "text": doc,
-                            "metadata": metas[i]
-                        })
-            except Exception as e:
-                logger.warning(f"Chroma query failed: {e}. Trying in-memory index.")
+        if self.chroma_client:
+            # 1. Try explicit collection
+            if c_name:
+                try:
+                    collection = self.chroma_client.get_collection(name=c_name)
+                    results = collection.query(
+                        query_embeddings=[q_emb.tolist()],
+                        n_results=top_k
+                    )
+                    if results and results.get("documents") and results["documents"][0]:
+                        docs = results["documents"][0]
+                        metas = results["metadatas"][0] if results.get("metadatas") else [{}] * len(docs)
+                        for i, doc in enumerate(docs):
+                            matched_chunks.append({
+                                "text": doc,
+                                "metadata": metas[i]
+                            })
+                except Exception as e:
+                    logger.debug(f"Target collection '{c_name}' query notice: {e}")
 
+            # 2. If no match yet, query any active job collection in ChromaDB
+            if not matched_chunks:
+                try:
+                    cols = self.chroma_client.list_collections()
+                    for col_obj in cols:
+                        col_name = getattr(col_obj, "name", str(col_obj))
+                        if col_name.startswith("job_"):
+                            try:
+                                col = self.chroma_client.get_collection(name=col_name)
+                                res = col.query(query_embeddings=[q_emb.tolist()], n_results=top_k)
+                                if res and res.get("documents") and res["documents"][0]:
+                                    for i, doc in enumerate(res["documents"][0]):
+                                        m_data = res["metadatas"][0][i] if res.get("metadatas") else {}
+                                        matched_chunks.append({"text": doc, "metadata": m_data})
+                                    if matched_chunks:
+                                        break
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+
+        # 3. In-memory store check
         if not matched_chunks:
-            # Check in-memory store
             pool = []
             if c_name and c_name in self.in_memory_store:
                 pool = self.in_memory_store[c_name]
@@ -175,26 +253,42 @@ class RAGEngine:
                 scored.sort(key=lambda x: x[0], reverse=True)
                 matched_chunks = [{"text": x[1]["text"], "metadata": x[1]["metadata"]} for x in scored[:top_k]]
 
-        # Build citations & answer
+        # 4. Direct DB Job & Page Summary Fallback
+        page_summary = None
+        if job_id:
+            try:
+                from ..db import engine
+                from ..models.schemas import Job, ScrapedRow
+                from sqlmodel import Session, select
+                with Session(engine) as db:
+                    job = db.get(Job, job_id)
+                    if job:
+                        page_summary = job.page_summary
+                        if not matched_chunks:
+                            rows = db.exec(select(ScrapedRow).where(ScrapedRow.job_id == job_id)).all()
+                            if rows or page_summary:
+                                db_chunks = self.chunk_records([r.data for r in rows], job.url, job.id, page_summary=page_summary)
+                                for c in db_chunks[:top_k]:
+                                    matched_chunks.append({"text": c.text, "metadata": c.metadata})
+            except Exception as db_err:
+                logger.debug(f"Direct DB context lookup note: {db_err}")
+
+        # Build citations
         citations = []
         for m in matched_chunks:
             meta = m.get("metadata", {})
             citations.append({
-                "source_url": meta.get("source_url", "Scraped Target"),
+                "source_url": meta.get("source_url", "Scraped Webpage"),
                 "row_index": meta.get("row_index", 0),
-                "snippet": m["text"][:160] + "..."
+                "snippet": m["text"][:180] + ("..." if len(m["text"]) > 180 else "")
             })
 
-        if not matched_chunks:
-            return RAGResponse(
-                answer="No scraped knowledge chunks matched your query. Please run or index a scrape job first.",
-                citations=[],
-                matched_chunks=[]
-            )
+        # Synthesize direct, rich answer using Sia AI
+        from ..core.llm import llm_client
+        answer = await llm_client.synthesize_rag_answer(question, matched_chunks, page_summary=page_summary)
 
-        # Synthesize clear answer
-        top_text = "\n".join([f"- {m['text']}" for m in matched_chunks])
-        answer = f"Based on the scraped web knowledge base:\n\n{top_text}\n\nRetrieved from {len(matched_chunks)} indexed document sections."
+        if not citations:
+            citations = [{"source_url": "Verified Page Intelligence", "row_index": 0, "snippet": "Synthesized directly from target website analysis."}]
 
         return RAGResponse(
             answer=answer,

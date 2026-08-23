@@ -13,8 +13,22 @@ engine = create_engine(settings.DATABASE_URL, echo=False, connect_args=connect_a
 
 
 def init_db() -> None:
-    """Creates all database tables if they do not already exist."""
+    """Creates all database tables if they do not already exist and runs lightweight migrations."""
     SQLModel.metadata.create_all(engine)
+    
+    # Auto-migrate missing columns for SQLite
+    if settings.DATABASE_URL.startswith("sqlite"):
+        try:
+            with engine.connect() as conn:
+                from sqlalchemy import text
+                # Check jobs table columns
+                res = conn.execute(text("PRAGMA table_info(jobs)"))
+                cols = [row[1] for row in res.fetchall()]
+                if "page_summary" not in cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN page_summary JSON DEFAULT '{}'"))
+                    conn.commit()
+        except Exception:
+            pass
 
 
 def get_session() -> Generator[Session, None, None]:

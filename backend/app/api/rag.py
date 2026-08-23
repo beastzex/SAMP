@@ -55,4 +55,4 @@ async def ask_rag(req: RAGAskRequest):
         job_id=req.job_id,
         top_k=req.top_k
     )
-    return response.dict()
+    return response.model_dump()

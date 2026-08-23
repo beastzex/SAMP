@@ -42,6 +42,7 @@ class Job(SQLModel, table=True):
     row_count: int = Field(default=0)
     avg_karma_score: Optional[float] = None
     plan: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    page_summary: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     error: Optional[str] = None
     execution_time_ms: Optional[int] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)

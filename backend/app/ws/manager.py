@@ -6,7 +6,7 @@ heal_events, and results in real time to the frontend test console and product U
 
 import json
 import logging
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from fastapi import WebSocket
 
 logger = logging.getLogger("neuroscrape.ws")
@@ -90,12 +90,13 @@ class ConnectionManager:
             **heal_data
         })
 
-    async def send_done(self, job_id: str, rows: List[Dict[str, Any]], collector_id: str = None):
+    async def send_done(self, job_id: str, rows: List[Dict[str, Any]], collector_id: str = None, page_summary: Optional[Dict[str, Any]] = None):
         await self.broadcast_to_job(job_id, {
             "type": "done",
             "message": "Scrape completed successfully",
             "collector_id": collector_id,
-            "rows": rows
+            "rows": rows,
+            "page_summary": page_summary or {}
         })
 
     async def send_error(self, job_id: str, error_msg: str):

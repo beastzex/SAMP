@@ -10,6 +10,9 @@
 
 ---
 
+# Deployed Link = https://samp-studio.vercel.app
+# UI-Side Github = https://github.com/Joohhnnyyy/Samp-sia.git
+
 ## What is SaMp?
 
 **SaMp** is a next-generation web scraping platform that solves the primary challenge in web extraction: **brittle scrapers that break when websites change**.
